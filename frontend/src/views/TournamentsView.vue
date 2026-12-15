@@ -23,6 +23,8 @@
     <span class="legend-item"><span class="legend-dot status-live"></span>En cours — chaque tournoi a sa propre couleur (la même que dans le classement)</span>
   </div>
 
+  <LoadState :loading="loading" :error="loadError" label="Chargement des tournois..." @retry="load" />
+
   <div v-if="filtered.length" class="table-card">
     <table>
       <thead>
@@ -73,7 +75,8 @@
   </div>
   <div v-else-if="loaded" class="empty-state">
     <div class="icon">🎾</div>
-    <p>Aucun tournoi pour l'instant.</p>
+    <p v-if="tournaments.length">Aucun tournoi ne correspond à la recherche ou aux filtres.</p>
+    <p v-else>Aucun tournoi pour l'instant.</p>
   </div>
 
   <h2 class="section-title">Ajouter un tournoi</h2>
@@ -120,7 +123,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
+import LoadState from '../components/LoadState.vue'
 import { categoryLabel, categoryTagClass, mandatorySlotLabel, countryFlagIso, COUNTRY_NAMES, hslColor, SURFACES, SURFACE_LABELS, surfaceTagClass } from '../labels'
 
 const countryNames = COUNTRY_NAMES
@@ -128,6 +132,8 @@ const surfaces = SURFACES
 
 const tournaments = ref([])
 const loaded = ref(false)
+const loading = ref(false)
+const loadError = ref('')
 const error = ref('')
 const search = ref('')
 const seasonFilter = ref('')
@@ -163,8 +169,16 @@ const filtered = computed(() => tournaments.value.filter(t => {
 }))
 
 async function load() {
-  tournaments.value = await api.getTournaments()
-  loaded.value = true
+  loading.value = true
+  loadError.value = ''
+  try {
+    tournaments.value = await api.getTournaments()
+    loaded.value = true
+  } catch (e) {
+    loadError.value = errorMessage(e, 'Impossible de charger les tournois.')
+  } finally {
+    loading.value = false
+  }
 }
 
 const saving = ref(false)
@@ -200,7 +214,7 @@ async function submit() {
     form.runnerUpPoints = null
     await load()
   } catch (e) {
-    error.value = e.response?.data?.error ?? 'Erreur lors de la création du tournoi.'
+    error.value = errorMessage(e, 'Erreur lors de la création du tournoi.')
   } finally {
     saving.value = false
   }

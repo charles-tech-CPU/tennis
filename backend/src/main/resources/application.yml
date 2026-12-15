@@ -3,10 +3,16 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:5432/tennis_results
     username: ${DB_USER:tennis_user}
     password: ${DB_PASSWORD:tennis_password}
+    hikari:
+      # Base injoignable : l'appel echoue (503) au bout de 5 s au lieu des 30 s par defaut.
+      connection-timeout: 5000
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      # Requete SQL bloquee (verrou, base saturee) : abandon au bout de 15 s (en ms).
+      jakarta.persistence.query.timeout: 15000
   flyway:
     enabled: true
 

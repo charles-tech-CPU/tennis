@@ -37,6 +37,8 @@
     </span>
   </p>
 
+  <LoadState :loading="loading" :error="loadError" label="Calcul du classement..." @retry="load" />
+
   <template v-if="filteredRows.length">
     <div v-if="pageCount > 1" class="pagination pagination-top">
       <button class="secondary" :disabled="page === 1" @click="page--">Précédent</button>
@@ -138,13 +140,16 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
+import LoadState from '../components/LoadState.vue'
 import { mandatorySlotLabel, countryFlagIso, hslColor } from '../labels'
 
 const rows = ref([])
 const search = ref('')
 const countryFilter = ref('')
 const loaded = ref(false)
+const loading = ref(false)
+const loadError = ref('')
 const contentWidth = ref(0)
 const scrollTopEl = ref(null)
 const scrollBottomEl = ref(null)
@@ -247,8 +252,17 @@ const liveTournamentsLegend = computed(() => {
 })
 
 async function load() {
-  rows.value = await api.getRanking()
-  loaded.value = true
+  loading.value = true
+  loadError.value = ''
+  try {
+    rows.value = await api.getRanking()
+    loaded.value = true
+  } catch (e) {
+    loadError.value = errorMessage(e, 'Impossible de charger le classement.')
+    return
+  } finally {
+    loading.value = false
+  }
   await nextTick()
   contentWidth.value = scrollBottomEl.value ? scrollBottomEl.value.scrollWidth : 0
 }

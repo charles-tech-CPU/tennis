@@ -7,7 +7,7 @@
         <span class="tag" :class="categoryTagClass(tournament.category)">{{ categoryLabel(tournament.category) }}</span>
         <span v-if="mandatorySlotLabel(tournament.mandatorySlot)" class="tag tag-grass">{{ mandatorySlotLabel(tournament.mandatorySlot) }}</span>
       </div>
-      <h1>{{ tournament?.name ?? '...' }}</h1>
+      <h1>{{ tournament?.name ?? (pageError ? 'Tournoi' : '...') }}</h1>
       <div v-if="tournament" class="hero-meta">
         <span class="hero-chip nation-cell">
           <span v-if="countryFlagIso(tournament.country)" class="fi" :class="`fi-${countryFlagIso(tournament.country)}`"></span>
@@ -20,7 +20,7 @@
         <span v-else class="hero-chip">Tableau {{ tournament.drawSize }} ({{ tournament.drawSlots }} cases)</span>
       </div>
     </div>
-    <div class="actions">
+    <div v-if="tournament" class="actions">
       <button class="secondary" @click="toggleEdit">{{ editing ? 'Fermer' : 'Modifier les réglages' }}</button>
       <button class="danger" :disabled="deleting" @click="removeTournament">
         <span v-if="deleting" class="spinner" aria-hidden="true"></span>{{ deleting ? 'Suppression...' : confirmDelete ? 'Confirmer la suppression ?' : 'Supprimer' }}
@@ -29,6 +29,7 @@
     </div>
   </div>
   <p v-if="deleteError" class="form-error">{{ deleteError }}</p>
+  <LoadState :loading="pageLoading" :error="pageError" label="Chargement du tournoi..." @retry="init" />
 
   <div v-if="editing" class="card">
     <h3>Réglages du tournoi</h3>
@@ -83,7 +84,8 @@
     <p v-if="editError" class="form-error">{{ editError }}</p>
   </div>
 
-  <div v-if="!tournament?.roundRobin" class="draw-tabs">
+  <template v-if="tournament">
+  <div v-if="!tournament.roundRobin" class="draw-tabs">
     <button class="tab" :class="{ active: activeTab === 'main' }" @click="switchTab('main')">Tableau principal</button>
     <button class="tab" :class="{ active: activeTab === 'qualifying' }" @click="switchTab('qualifying')">Qualifs</button>
   </div>
@@ -110,6 +112,7 @@
   </template>
 
   <template v-else>
+    <LoadState :loading="drawLoading" :error="drawError" label="Chargement du tableau..." @retry="switchTab(activeTab)" />
     <template v-if="drawTournament?.roundRobin">
       <h2 class="section-title">Poules</h2>
       <RoundRobinView
@@ -176,9 +179,11 @@
         <button type="submit">Ajouter</button>
       </form>
       <p v-if="qualifyingPick" class="field-hint">{{ qualifyingPick.hint }}</p>
+      <p v-if="qualifyingPick && qualifyingResultsError" class="form-error">{{ qualifyingResultsError }}</p>
       <p v-if="error" class="form-error">{{ error }}</p>
       <p v-if="duplicateWarning" class="form-warning">{{ duplicateWarning }}</p>
     </div>
+  </template>
   </template>
 
   <div v-if="scoreEditorMatch" class="score-editor" @click.self="scoreEditorMatch = null" @keydown.esc="scoreEditorMatch = null">
@@ -196,9 +201,12 @@
       <input v-model="scoreForm.score" aria-label="Score" placeholder="Score set par set, ex: 63 46 63" />
       <p v-if="scoreForm.score" class="field-hint" style="margin-top:4px">Enregistré comme : {{ formatMatchScore(scoreForm.score) }}</p>
       <div class="inline">
-        <button @click="submitScore">Enregistrer</button>
+        <button :disabled="savingScore" :aria-busy="savingScore" @click="submitScore">
+          <span v-if="savingScore" class="spinner" aria-hidden="true"></span>{{ savingScore ? 'Enregistrement...' : 'Enregistrer' }}
+        </button>
         <button class="secondary" @click="scoreEditorMatch = null">Annuler</button>
       </div>
+      <p v-if="scoreError" class="form-error">{{ scoreError }}</p>
     </div>
   </div>
 </template>
@@ -206,7 +214,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
+import LoadState from '../components/LoadState.vue'
 import BracketView from '../components/BracketView.vue'
 import RoundRobinView from '../components/RoundRobinView.vue'
 import { categoryLabel, categoryTagClass, mandatorySlotLabel, formatMatchScore, countryFlagIso, COUNTRY_NAMES, SURFACES, SURFACE_LABELS, surfaceLabel } from '../labels'
@@ -226,6 +235,13 @@ const drawTournament = ref(null)
 const drawEntries = ref([])
 const drawMatches = ref([])
 const drawLoaded = ref(false)
+const drawLoading = ref(false)
+const drawError = ref('')
+const pageLoading = ref(false)
+const pageError = ref('')
+const qualifyingResultsError = ref('')
+const savingScore = ref(false)
+const scoreError = ref('')
 const roundRobin = ref(null)
 const replaceError = ref('')
 
@@ -284,9 +300,17 @@ async function loadQualifyingResults() {
     qualifyingRoundCount.value = 0
     return
   }
-  const [qt, qm] = await Promise.all([api.getTournament(qid), api.getMatches(qid)])
-  qualifyingRoundCount.value = qt.rounds?.length ?? 0
-  qualifyingMatches.value = qm
+  qualifyingResultsError.value = ''
+  try {
+    const [qt, qm] = await Promise.all([api.getTournament(qid), api.getMatches(qid)])
+    qualifyingRoundCount.value = qt.rounds?.length ?? 0
+    qualifyingMatches.value = qm
+  } catch (e) {
+    // Non bloquant : seule la liste des qualifies / lucky losers proposes manque.
+    qualifyingMatches.value = []
+    qualifyingRoundCount.value = 0
+    qualifyingResultsError.value = errorMessage(e, 'Résultats des qualifs indisponibles : impossible de proposer les qualifiés.')
+  }
 }
 
 function entryPlayer(e) {
@@ -324,8 +348,13 @@ watch(() => entryForm.entryType, () => {
   }
 })
 
+// Tableau demande en dernier : une reponse arrivee apres un changement d'onglet est ignoree.
+let drawRequest = null
+
 async function loadDraw(tid) {
+  drawRequest = tid
   drawLoaded.value = false
+  drawError.value = ''
   if (!tid) {
     drawTournament.value = null
     drawEntries.value = []
@@ -333,12 +362,21 @@ async function loadDraw(tid) {
     drawLoaded.value = true
     return
   }
-  const [t, e, m] = await Promise.all([api.getTournament(tid), api.getEntries(tid), api.getMatches(tid)])
-  drawTournament.value = t
-  drawEntries.value = e
-  drawMatches.value = m
-  roundRobin.value = t.roundRobin ? await api.getRoundRobin(tid) : null
-  drawLoaded.value = true
+  drawLoading.value = true
+  try {
+    const [t, entries, m] = await Promise.all([api.getTournament(tid), api.getEntries(tid), api.getMatches(tid)])
+    const rr = t.roundRobin ? await api.getRoundRobin(tid) : null
+    if (drawRequest !== tid) return
+    drawTournament.value = t
+    drawEntries.value = entries
+    drawMatches.value = m
+    roundRobin.value = rr
+    drawLoaded.value = true
+  } catch (e) {
+    if (drawRequest === tid) drawError.value = errorMessage(e, 'Impossible de charger le tableau.')
+  } finally {
+    if (drawRequest === tid) drawLoading.value = false
+  }
 }
 
 async function switchTab(tab) {
@@ -354,7 +392,7 @@ async function createQualifying() {
     await loadMain()
     await switchTab('qualifying')
   } catch (e) {
-    qualifError.value = e.response?.data?.error ?? 'Erreur lors de la création des qualifs.'
+    qualifError.value = errorMessage(e, 'Erreur lors de la création des qualifs.')
   }
 }
 
@@ -402,7 +440,7 @@ async function saveEdit() {
     editing.value = false
     if (activeTab.value === 'main') await loadDraw(Number(props.id))
   } catch (e) {
-    editError.value = e.response?.data?.error ?? 'Erreur lors de la mise à jour du tournoi.'
+    editError.value = errorMessage(e, 'Erreur lors de la mise à jour du tournoi.')
   } finally {
     savingEdit.value = false
   }
@@ -422,7 +460,7 @@ async function removeTournament() {
     await api.deleteTournament(Number(props.id))
     router.push('/')
   } catch (e) {
-    deleteError.value = e.response?.data?.error ?? 'Erreur lors de la suppression du tournoi.'
+    deleteError.value = errorMessage(e, 'Erreur lors de la suppression du tournoi.')
     confirmDelete.value = false
   } finally {
     deleting.value = false
@@ -484,7 +522,7 @@ async function submitEntry() {
     newPlayerForm.nationality = ''
     await loadDraw(drawTournament.value.id)
   } catch (e) {
-    error.value = e.response?.data?.error ?? "Erreur lors de l'ajout au tableau."
+    error.value = errorMessage(e, "Erreur lors de l'ajout au tableau.")
   }
 }
 
@@ -496,7 +534,7 @@ async function removeEntry(entry) {
     await api.deleteEntry(drawTournament.value.id, entry.id)
     await loadDraw(drawTournament.value.id)
   } catch (e) {
-    error.value = e.response?.data?.error ?? "Erreur lors du retrait de l'entrée."
+    error.value = errorMessage(e, "Erreur lors du retrait de l'entrée.")
   }
 }
 
@@ -504,12 +542,23 @@ function openScoreEditor(match) {
   scoreEditorMatch.value = match
   scoreForm.score = match.score ?? ''
   scoreForm.winnerEntryId = match.winnerEntryId ?? null
+  scoreError.value = ''
 }
 
 async function submitScore() {
-  if (!scoreForm.winnerEntryId) return
+  if (!scoreForm.winnerEntryId || savingScore.value) return
   const score = formatMatchScore(scoreForm.score) || null
-  await api.recordScore(scoreEditorMatch.value.id, { score, winnerEntryId: scoreForm.winnerEntryId })
+  savingScore.value = true
+  scoreError.value = ''
+  try {
+    await api.recordScore(scoreEditorMatch.value.id, { score, winnerEntryId: scoreForm.winnerEntryId })
+  } catch (e) {
+    // La fenetre reste ouverte avec la saisie, pour corriger ou reessayer.
+    scoreError.value = errorMessage(e, "Erreur lors de l'enregistrement du score.")
+    return
+  } finally {
+    savingScore.value = false
+  }
   scoreEditorMatch.value = null
   await loadDraw(drawTournament.value.id)
 }
@@ -520,12 +569,22 @@ async function replacePlayer(payload) {
     await api.replaceRoundRobinPlayer(drawTournament.value.id, payload)
     await loadDraw(drawTournament.value.id)
   } catch (e) {
-    replaceError.value = e.response?.data?.error ?? 'Erreur lors du remplacement.'
+    replaceError.value = errorMessage(e, 'Erreur lors du remplacement.')
   }
 }
 
 async function init() {
-  await loadMain()
+  pageLoading.value = true
+  pageError.value = ''
+  tournament.value = null
+  try {
+    await loadMain()
+  } catch (e) {
+    pageError.value = e.response?.status === 404 ? 'Tournoi introuvable.' : errorMessage(e, 'Impossible de charger le tournoi.')
+    return
+  } finally {
+    pageLoading.value = false
+  }
   await switchTab('main')
 }
 

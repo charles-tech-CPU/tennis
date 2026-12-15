@@ -6,9 +6,11 @@
     </div>
     <div class="actions">
       <input v-model.number="season" aria-label="Saison" type="number" style="width:100px" />
-      <button class="secondary" @click="load">Actualiser</button>
+      <button class="secondary" :disabled="loading" @click="load">Actualiser</button>
     </div>
   </div>
+
+  <LoadState :loading="loading" :error="loadError" label="Calcul des statistiques..." @retry="load" />
 
   <div class="stats-grid">
     <div class="table-card">
@@ -294,12 +296,15 @@
 <script setup>
 import { onMounted, ref, h } from 'vue'
 import { RouterLink } from 'vue-router'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
+import LoadState from '../components/LoadState.vue'
 import { countryFlagIso } from '../labels'
 
 const season = ref(new Date().getFullYear())
 const stats = ref(null)
 const loaded = ref(false)
+const loading = ref(false)
+const loadError = ref('')
 
 // Petit composant local : évite de répéter le balisage drapeau + libellé partout.
 const flag = {
@@ -337,8 +342,19 @@ function roundText(m) {
 }
 
 async function load() {
-  stats.value = await api.getStats(season.value)
-  loaded.value = true
+  loading.value = true
+  loadError.value = ''
+  try {
+    stats.value = await api.getStats(season.value)
+    loaded.value = true
+  } catch (e) {
+    // Pas de "aucun resultat" trompeur sous le message d'erreur.
+    stats.value = null
+    loaded.value = false
+    loadError.value = errorMessage(e, `Impossible de charger les statistiques ${season.value}.`)
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(load)

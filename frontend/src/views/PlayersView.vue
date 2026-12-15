@@ -6,6 +6,8 @@
     </div>
   </div>
 
+  <LoadState :loading="loading" :error="loadError" label="Chargement des joueurs..." @retry="load" />
+
   <div v-if="favorites.length" class="card favorites-block">
     <h3>★ Favoris</h3>
     <div class="favorites-list">
@@ -55,10 +57,12 @@
       </tbody>
     </table>
   </div>
-  <div v-else class="empty-state">
+  <div v-else-if="loaded" class="empty-state">
     <div class="icon">🎾</div>
-    <p>Aucun joueur ne correspond à la recherche.</p>
+    <p v-if="players.length">Aucun joueur ne correspond à la recherche.</p>
+    <p v-else>Aucun joueur pour l'instant : ajoute le premier ci-dessous.</p>
   </div>
+  <p v-if="editError" class="form-error">{{ editError }}</p>
 
   <h2 class="section-title">Ajouter un joueur</h2>
   <form class="card inline" @submit.prevent="submit">
@@ -67,15 +71,22 @@
     <input v-model="form.nationality" aria-label="Nationalité" placeholder="Nationalité" />
     <button type="submit">Ajouter</button>
   </form>
+  <p v-if="formError" class="form-error">{{ formError }}</p>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import { countryFlagIso } from '../labels'
 import FavoriteStar from '../components/FavoriteStar.vue'
+import LoadState from '../components/LoadState.vue'
 
 const players = ref([])
+const loading = ref(false)
+const loaded = ref(false)
+const loadError = ref('')
+const formError = ref('')
+const editError = ref('')
 const search = ref('')
 const form = reactive({ lastName: '', firstName: '', nationality: '' })
 const editingId = ref(null)
@@ -95,11 +106,26 @@ function replacePlayer(updated) {
 }
 
 async function load() {
-  players.value = await api.getPlayers()
+  loading.value = true
+  loadError.value = ''
+  try {
+    players.value = await api.getPlayers()
+    loaded.value = true
+  } catch (e) {
+    loadError.value = errorMessage(e, 'Impossible de charger les joueurs.')
+  } finally {
+    loading.value = false
+  }
 }
 
 async function submit() {
-  await api.createPlayer({ ...form })
+  formError.value = ''
+  try {
+    await api.createPlayer({ ...form })
+  } catch (e) {
+    formError.value = errorMessage(e, "Erreur lors de l'ajout du joueur.")
+    return
+  }
   form.lastName = ''
   form.firstName = ''
   form.nationality = ''
@@ -115,10 +141,17 @@ function startEdit(p) {
 
 function cancelEdit() {
   editingId.value = null
+  editError.value = ''
 }
 
 async function saveEdit(id) {
-  await api.updatePlayer(id, { ...editForm })
+  editError.value = ''
+  try {
+    await api.updatePlayer(id, { ...editForm })
+  } catch (e) {
+    editError.value = errorMessage(e, 'Erreur lors de la modification du joueur.')
+    return
+  }
   editingId.value = null
   await load()
 }

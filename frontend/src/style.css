@@ -1314,3 +1314,21 @@ th.star-col, td.star-col { width: 36px; text-align: center; }
 .profile-stat .value-sep { margin: 0 4px; color: var(--text-faint); font-weight: 600; }
 .profile-stat .streak-span { font-size: 12px; color: var(--text-muted); }
 .profile-stat .label .tag { margin-left: 4px; }
+
+/* Chargement depuis l'API (LoadState.vue) : en cours ou en echec avec "Reessayer". */
+.load-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin: 0 0 18px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.load-state-error {
+  color: var(--danger-soft-text);
+  background: var(--danger-soft);
+  border-radius: var(--radius-md);
+}
+.favorite-error { color: var(--danger-soft-text); font-size: 12px; margin-left: 4px; }

@@ -19,6 +19,8 @@ import urllib.error
 import urllib.request
 
 BASE = "http://localhost:8082/api"
+# Au-dela, l'appel echoue au lieu de bloquer le script indefiniment.
+TIMEOUT_S = 30
 
 FLAG_TO_NATIONALITY = {
     "fr": "FRANCE", "it": "ITALIE", "es": "ESPAGNE", "de": "ALLEMAGNE",
@@ -51,7 +53,7 @@ def call(method, path, body=None, quiet_errors=False):
     req = urllib.request.Request(BASE + path, data=data, method=method,
                                   headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
             raw = resp.read()
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
@@ -59,6 +61,11 @@ def call(method, path, body=None, quiet_errors=False):
         if not quiet_errors:
             print(f"  !! HTTP {e.code} {method} {path}: {msg}")
         e.body_text = msg
+        raise
+    except (urllib.error.URLError, TimeoutError) as e:
+        # Backend arrete ou qui ne repond pas : toujours signale, meme en quiet_errors.
+        reason = getattr(e, "reason", e)
+        print(f"  !! {method} {path}: backend injoignable ou trop lent ({TIMEOUT_S} s max) - {reason}")
         raise
 
 

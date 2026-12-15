@@ -11,7 +11,35 @@ const API_ORIGIN = window.location.protocol === 'https:'
   ? `https://${window.location.hostname}:${PORT_BACKEND_HTTPS}`
   : `http://${window.location.hostname}:${PORT_BACKEND_HTTP}`
 
-const client = axios.create({ baseURL: `${API_ORIGIN}/api` })
+// Au-dela, la requete est abandonnee avec un message clair au lieu d'un
+// chargement infini (le backend coupe lui-meme une requete SQL a 15 s).
+export const API_TIMEOUT_MS = 20000
+
+const client = axios.create({ baseURL: `${API_ORIGIN}/api`, timeout: API_TIMEOUT_MS })
+
+// Chaque echec d'appel est trace dans la console avec l'appel en cause, puis
+// relaye a l'ecran qui l'affiche (voir errorMessage).
+client.interceptors.response.use(undefined, (error) => {
+  const { method = '?', url = '?', params } = error.config ?? {}
+  const status = error.response?.status ?? error.code ?? 'reseau'
+  console.error(`[API] ${method.toUpperCase()} ${url}`, params ?? '', '->', status, error.response?.data?.error ?? error.message)
+  return Promise.reject(error)
+})
+
+/**
+ * Message a afficher pour un appel en echec : delai depasse, serveur
+ * injoignable, sinon le message renvoye par le backend ({"error": ...}),
+ * sinon le message par defaut de l'ecran.
+ */
+export function errorMessage(error, fallback) {
+  if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {
+    return `Le serveur ne répond pas (délai de ${API_TIMEOUT_MS / 1000} s dépassé). Réessaie dans un instant.`
+  }
+  if (error?.isAxiosError && !error.response) {
+    return 'Serveur injoignable : vérifie ta connexion ou que le backend est démarré.'
+  }
+  return error?.response?.data?.error ?? fallback
+}
 
 export default {
   // Joueurs

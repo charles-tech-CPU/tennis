@@ -4,7 +4,7 @@
   <div class="page-header player-hero">
     <div>
       <h1 class="player-name">
-        {{ profile ? fullName(profile.player) : '...' }}
+        {{ profile ? fullName(profile.player) : (error ? 'Fiche joueur' : '...') }}
         <FavoriteStar v-if="profile" :player="profile.player" @update="p => (profile.player = p)" />
       </h1>
       <div v-if="profile" class="hero-meta">
@@ -23,7 +23,7 @@
     </div>
   </div>
 
-  <p v-if="error" class="callout">{{ error }}</p>
+  <LoadState :loading="loading" :error="error" label="Chargement de la fiche..." @retry="load" />
 
   <template v-if="profile">
     <div class="profile-stats">
@@ -72,7 +72,7 @@
     <h2 class="section-title">Évolution du classement {{ historySeason }}</h2>
     <RankingHistoryChart v-if="rankingHistory?.length" :points="rankingHistory" :season="historySeason" />
     <p v-else-if="rankingHistory" class="field-hint">Jamais classé cette saison pour l'instant.</p>
-    <p v-else-if="historyError" class="field-hint">{{ historyError }}</p>
+    <LoadState v-else-if="historyError" :error="historyError" @retry="loadRankingHistory" />
     <p v-else class="field-hint"><span class="spinner" aria-hidden="true"></span> Calcul du classement semaine par semaine...</p>
     <p v-if="rankingHistory?.length" class="field-hint">Classement de l'appli au début de chaque semaine (tournois des semaines précédentes), échelle logarithmique : N° 1 en haut.</p>
 
@@ -171,15 +171,17 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import { categoryLabel, categoryTagClass, countryFlagIso, entryTypeShortLabel, surfaceLabel, SURFACE_LABELS, surfaceTagClass } from '../labels'
 import FavoriteStar from '../components/FavoriteStar.vue'
 import RankingHistoryChart from '../components/RankingHistoryChart.vue'
+import LoadState from '../components/LoadState.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
 
 const profile = ref(null)
 const error = ref('')
+const loading = ref(false)
 const selectedSeason = ref(null)
 const rankingHistory = ref(null)
 const historyError = ref('')
@@ -247,11 +249,18 @@ function opponentTag(m) {
 async function load() {
   profile.value = null
   error.value = ''
+  loading.value = true
+  const id = props.id
   try {
-    profile.value = await api.getPlayerProfile(props.id)
+    const result = await api.getPlayerProfile(id)
+    if (id !== props.id) return
+    profile.value = result
     selectedSeason.value = seasons.value[0] ?? null
   } catch (e) {
-    error.value = e.response?.status === 404 ? 'Joueur introuvable.' : 'Impossible de charger la fiche du joueur.'
+    if (id !== props.id) return
+    error.value = e.response?.status === 404 ? 'Joueur introuvable.' : errorMessage(e, 'Impossible de charger la fiche du joueur.')
+  } finally {
+    if (id === props.id) loading.value = false
   }
 }
 
@@ -264,8 +273,8 @@ async function loadRankingHistory() {
   try {
     const points = await api.getPlayerRankingHistory(id, historySeason.value)
     if (id === props.id) rankingHistory.value = points
-  } catch {
-    if (id === props.id) historyError.value = "Impossible de charger l'évolution du classement."
+  } catch (e) {
+    if (id === props.id) historyError.value = errorMessage(e, "Impossible de charger l'évolution du classement.")
   }
 }
 

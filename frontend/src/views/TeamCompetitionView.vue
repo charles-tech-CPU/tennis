@@ -31,6 +31,9 @@
     </template>
     <button v-else @click="openTieForm(null)">Nouvelle rencontre</button>
   </div>
+  <p v-if="bracketError" class="form-error">{{ bracketError }}</p>
+
+  <LoadState :loading="loading" :error="loadError" @retry="load" />
 
   <div v-if="loaded && !phaseHasTies" class="empty-state">
     <div class="icon">🏆</div>
@@ -240,9 +243,10 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import { countryFlagIso, COUNTRY_NAMES } from '../labels'
 import TieCard from '../components/TieCard.vue'
+import LoadState from '../components/LoadState.vue'
 
 const props = defineProps({ competition: { type: String, required: true } })
 
@@ -295,6 +299,9 @@ const CONFIGS = {
 
 const ties = ref([])
 const loaded = ref(false)
+const loading = ref(false)
+const loadError = ref('')
+const bracketError = ref('')
 const phaseKey = ref('')
 const selectedId = ref(null)
 const editing = ref(null)
@@ -362,7 +369,7 @@ async function saveTieForm() {
     tieForm.value = null
     await load()
   } catch (e) {
-    formError.value = e.response?.data?.error ?? 'Enregistrement impossible (vérifie les deux pays).'
+    formError.value = errorMessage(e, 'Enregistrement impossible (vérifie les deux pays).')
   }
 }
 
@@ -373,7 +380,7 @@ async function deleteTie(tie) {
     closeTie()
     await load()
   } catch (e) {
-    editError.value = e.response?.data?.error ?? 'Suppression impossible.'
+    editError.value = errorMessage(e, 'Suppression impossible.')
   }
 }
 
@@ -392,13 +399,19 @@ async function saveBracketForm() {
     bracketForm.value = null
     await load()
   } catch (e) {
-    formError.value = e.response?.data?.error ?? 'Création impossible (vérifie les pays des 4 quarts).'
+    formError.value = errorMessage(e, 'Création impossible (vérifie les pays des 4 quarts).')
   }
 }
 
 async function deleteBracket() {
   if (!window.confirm(`Supprimer tout le tableau final ${season.value} (quarts, demies, finale) et leurs résultats ?`)) return
-  await api.deleteTeamBracket(props.competition, season.value)
+  bracketError.value = ''
+  try {
+    await api.deleteTeamBracket(props.competition, season.value)
+  } catch (e) {
+    bracketError.value = errorMessage(e, 'Suppression du tableau impossible.')
+    return
+  }
   await load()
 }
 
@@ -504,21 +517,45 @@ async function saveRubber() {
     await load()
     selectedId.value = updated.id
   } catch (e) {
-    editError.value = e.response?.data?.error ?? 'Enregistrement impossible.'
+    editError.value = errorMessage(e, 'Enregistrement impossible.')
   }
 }
 
 async function load() {
-  ties.value = await api.getTeamTies(props.competition, season.value)
-  seasons.value = await api.getTeamSeasons(props.competition)
-  loaded.value = true
+  loading.value = true
+  loadError.value = ''
+  const competition = props.competition
+  const wanted = season.value
+  const isCurrent = () => competition === props.competition && wanted === season.value
+  try {
+    const [t, s] = await Promise.all([api.getTeamTies(competition, wanted), api.getTeamSeasons(competition)])
+    // Reponse perimee : la competition ou la saison a change entre-temps.
+    if (!isCurrent()) return
+    ties.value = t
+    seasons.value = s
+    loaded.value = true
+  } catch (e) {
+    if (!isCurrent()) return
+    loaded.value = false
+    loadError.value = errorMessage(e, `Impossible de charger les rencontres ${wanted}.`)
+  } finally {
+    if (isCurrent()) loading.value = false
+  }
 }
 
 watch(() => props.competition, async () => {
   phaseKey.value = config.value.phases[0].key
   closeTie()
+  loaded.value = false
+  bracketError.value = ''
   // Ouvre sur la derniere saison saisie.
-  const known = await api.getTeamSeasons(props.competition)
+  let known
+  try {
+    known = await api.getTeamSeasons(props.competition)
+  } catch (e) {
+    loadError.value = errorMessage(e, 'Impossible de charger les saisons.')
+    return
+  }
   const target = known.length ? Math.max(...known) : new Date().getFullYear()
   if (target === season.value) await load()
   else season.value = target // le watch(season) recharge
@@ -526,6 +563,8 @@ watch(() => props.competition, async () => {
 
 watch(season, async () => {
   closeTie()
+  loaded.value = false
+  bracketError.value = ''
   await load()
 })
 

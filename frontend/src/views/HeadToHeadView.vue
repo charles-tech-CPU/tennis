@@ -6,6 +6,8 @@
     </div>
   </div>
 
+  <LoadState :loading="playersLoading" :error="playersError" label="Chargement des joueurs..." @retry="loadPlayers" />
+
   <div class="filters h2h-pickers">
     <div v-for="side in sides" :key="side.key" class="h2h-picker">
       <div v-if="side.selected.value" class="h2h-selected">
@@ -62,17 +64,21 @@
       <p>{{ fullName(h2h.player1) }} et {{ fullName(h2h.player2) }} ne se sont encore jamais affrontés.</p>
     </div>
   </template>
-  <p v-else-if="error" class="callout">{{ error }}</p>
+  <LoadState v-else :loading="loading" :error="error" label="Chargement du face à face..." @retry="loadHeadToHead" />
 </template>
 
 <script setup>
 import { onMounted, ref, watch } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import { countryFlagIso } from '../labels'
+import LoadState from '../components/LoadState.vue'
 
 const players = ref([])
 const h2h = ref(null)
 const error = ref('')
+const loading = ref(false)
+const playersLoading = ref(false)
+const playersError = ref('')
 
 function makeSide(key, label) {
   return { key, label, search: ref(''), selected: ref(null) }
@@ -110,23 +116,41 @@ function clear(side) {
   side.selected.value = null
 }
 
-watch(
-  () => sides.map(s => s.selected.value?.id),
-  async ([id1, id2]) => {
-    h2h.value = null
-    error.value = ''
-    if (!id1 || !id2) return
-    try {
-      const result = await api.getHeadToHead(id1, id2)
-      // Ignore une reponse arrivee apres un changement de joueur entre-temps.
-      if (sides[0].selected.value?.id === id1 && sides[1].selected.value?.id === id2) h2h.value = result
-    } catch {
-      error.value = 'Impossible de charger le face à face.'
-    }
-  }
-)
+function isCurrent(id1, id2) {
+  return sides[0].selected.value?.id === id1 && sides[1].selected.value?.id === id2
+}
 
-onMounted(async () => {
-  players.value = await api.getPlayers()
-})
+async function loadHeadToHead() {
+  const [id1, id2] = sides.map(s => s.selected.value?.id)
+  h2h.value = null
+  error.value = ''
+  loading.value = false
+  if (!id1 || !id2) return
+  loading.value = true
+  try {
+    const result = await api.getHeadToHead(id1, id2)
+    // Ignore une reponse arrivee apres un changement de joueur entre-temps.
+    if (isCurrent(id1, id2)) h2h.value = result
+  } catch (e) {
+    if (isCurrent(id1, id2)) error.value = errorMessage(e, 'Impossible de charger le face à face.')
+  } finally {
+    if (isCurrent(id1, id2)) loading.value = false
+  }
+}
+
+watch(() => sides.map(s => s.selected.value?.id), loadHeadToHead)
+
+async function loadPlayers() {
+  playersLoading.value = true
+  playersError.value = ''
+  try {
+    players.value = await api.getPlayers()
+  } catch (e) {
+    playersError.value = errorMessage(e, 'Impossible de charger la liste des joueurs.')
+  } finally {
+    playersLoading.value = false
+  }
+}
+
+onMounted(loadPlayers)
 </script>
