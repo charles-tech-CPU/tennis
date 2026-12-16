@@ -1,3 +1,5 @@
+import { ISO_COUNTRIES, EXTRA_COUNTRIES, COUNTRY_ALIASES } from './countries.js'
+
 export const CATEGORY_LABELS = {
   GRAND_SLAM: 'Grand Chelem',
   MASTERS_1000: 'Masters 1000',
@@ -85,51 +87,50 @@ export function entryTypeLabel(type) {
 }
 
 /*
- * Codes ISO 3166-1 alpha-2 (utilises par le package "flag-icons" pour afficher
- * un vrai drapeau SVG - contrairement aux emoji drapeaux, illisibles sur beaucoup
- * de configurations Windows faute de glyphes dans la police systeme).
+ * Drapeaux : chaque nom de pays du referentiel (src/countries.js, liste ISO
+ * 3166-1 complete) est associe a son code, utilise par le package "flag-icons"
+ * pour afficher un vrai drapeau SVG - contrairement aux emoji drapeaux,
+ * illisibles sur beaucoup de configurations Windows faute de glyphes dans la
+ * police systeme.
  */
-const COUNTRY_ISO = {
-  'AFRIQUE SUD': 'za', 'ALGERIE': 'dz', 'ALLEMAGNE': 'de', 'ANGLETERRE': 'gb-eng',
-  'ARGENTINE': 'ar', 'ARUBA': 'aw', 'AUSTRALIE': 'au', 'AUTRICHE': 'at',
-  'BAHAMAS': 'bs', 'BAHREIN': 'bh', 'BARBADE': 'bb', 'BELGIQUE': 'be', 'BERMUDES': 'bm', 'BIELORUSSIE': 'by',
-  'BOLIVIE': 'bo', 'BOSNIE': 'ba', 'BOTSWANA': 'bw', 'BRESIL': 'br', 'BULGARIE': 'bg',
-  'BURUNDI': 'bi', 'CANADA': 'ca', 'CHILI': 'cl', 'CHINE': 'cn',
-  'CHYPRE': 'cy', 'COLOMBIE': 'co', 'COREE': 'kr', 'COSTA RICA': 'cr',
-  'COTE IVOIRE': 'ci', 'CROATIE': 'hr', 'DANEMARK': 'dk', 'DOMINIQUE': 'dm',
-  'DOMINQUE': 'dm', 'EAU': 'ae', 'ECOSSE': 'gb-sct', 'EGYPTE': 'eg', 'EQUATEUR': 'ec',
-  'ESPAGNE': 'es', 'ESTONIE': 'ee', 'FINLANDE': 'fi', 'FRANCE': 'fr',
-  'GEORGIE': 'ge', 'GRANDE BRETAGNE': 'gb', 'GRECE': 'gr', 'HOLLANDE': 'nl', 'HONG KONG': 'hk',
-  'HONGRIE': 'hu', 'INDE': 'in', 'INDONESIE': 'id', 'IRAN': 'ir', 'IRLANDE': 'ie',
-  'ISRAEL': 'il', 'ITALIE': 'it', 'JAMAIQUE': 'jm', 'JAPON': 'jp',
-  'KAZAKHSTAN': 'kz', 'LETTONIE': 'lv', 'LIBAN': 'lb', 'LITUANIE': 'lt',
-  'LUXEMBOURG': 'lu', 'MACEDOINE': 'mk', 'MALAISIE': 'my', 'MALTE': 'mt', 'MAROC': 'ma', 'MEXIQUE': 'mx',
-  'MOLDAVIE': 'md', 'MONACO': 'mc', 'NEPAL': 'np', 'NEW ZELAND': 'nz', 'NIGERIA': 'ng', 'NORVEGE': 'no',
-  'OUZBEKISTAN': 'uz', 'PAKISTAN': 'pk', 'PARAGUAY': 'py', 'PEROU': 'pe',
-  'POLOGNE': 'pl', 'PORTUGAL': 'pt', 'QATAR': 'qa', 'RD CONGO': 'cd', 'REPUBLIQUE DOMINICAINE': 'do', 'ROUMANIE': 'ro',
-  'RUSSIE': 'ru', 'SAINT MARIN': 'sm', 'SERBIE': 'rs', 'SLOVAQUIE': 'sk', 'SLOVENIE': 'si',
-  'SUEDE': 'se', 'SUISSE': 'ch', 'TAIWAN': 'tw', 'TCHEQUIE': 'cz',
-  'THAILANDE': 'th', 'TUNISIE': 'tn', 'TUNSIE': 'tn', 'TURQUIE': 'tr',
-  'UKRAINE': 'ua', 'URUGUAY': 'uy', 'USA': 'us', 'VENEZUELA': 've', 'VIETNAM': 'vn',
-  'ZIMBABWE': 'zw', 'ILES VIERGES': 'vg'
+const COUNTRY_ISO = Object.fromEntries([
+  ...[...ISO_COUNTRIES, ...EXTRA_COUNTRIES].map(([code, name]) => [name, code]),
+  ...Object.entries(COUNTRY_ALIASES)
+])
+
+/** Majuscules, sans accents ni tirets/apostrophes : "Côte-d'Ivoire" et "COTE D IVOIRE" se comparent pareil. */
+function normalizeCountry(name) {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[-'’]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
 /** Code ISO (pour classe CSS "fi fi-xx" du package flag-icons), ou '' si inconnu. */
 export function countryFlagIso(nationality) {
   if (!nationality) return ''
-  return COUNTRY_ISO[nationality.trim().toUpperCase()] ?? ''
+  return COUNTRY_ISO[nationality.trim().toUpperCase()] ?? COUNTRY_ISO[normalizeCountry(nationality)] ?? ''
 }
 
 /*
- * Liste triee des pays connus, pour un <select> plutot qu'un champ libre - un
- * pays mal orthographie ne matcherait pas COUNTRY_ISO et n'afficherait jamais
- * de drapeau. DOMINQUE/TUNSIE sont des fautes de frappe deja presentes dans
- * les donnees importees (gardees dans COUNTRY_ISO pour matcher l'existant),
- * pas de vrais pays a part entiere - exclues de la liste proposee ici.
+ * Liste triee de tous les pays (ISO + nations du Royaume-Uni + Kosovo), pour
+ * un <select> plutot qu'un champ libre - un pays mal orthographie
+ * n'afficherait jamais de drapeau. Les alias (fautes de frappe historiques,
+ * orthographes alternatives) n'y figurent pas.
  */
-export const COUNTRY_NAMES = Object.keys(COUNTRY_ISO)
-  .filter(name => name !== 'DOMINQUE' && name !== 'TUNSIE')
+export const COUNTRY_NAMES = [...ISO_COUNTRIES, ...EXTRA_COUNTRIES]
+  .map(([, name]) => name)
   .sort((a, b) => a.localeCompare(b))
+
+/**
+ * Options d'un <select> de pays : la liste complete, plus la valeur actuelle
+ * si elle n'en fait pas partie (ancienne saisie libre, faute de frappe...),
+ * placee en tete. Sans ca le <select> s'afficherait vide et un simple
+ * "Enregistrer" effacerait le pays : on ne change jamais une valeur existante
+ * sans que l'utilisateur la choisisse explicitement.
+ */
+export function countryOptions(current) {
+  if (!current || COUNTRY_NAMES.includes(current)) return COUNTRY_NAMES
+  return [current, ...COUNTRY_NAMES]
+}
 
 /**
  * Couleur pastel HSL a partir d'une teinte (0-359) - utilisee pour colorer un

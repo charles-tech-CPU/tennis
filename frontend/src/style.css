@@ -370,6 +370,8 @@ td.name-cell a { font-weight: 700; letter-spacing: 0.01em; }
 /* ---------------------------------------------------------------------- */
 .nation-cell { white-space: nowrap; }
 .nation-cell .fi { margin-right: 6px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.country-select { display: inline-flex; align-items: center; gap: 6px; }
+.country-select .fi { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
 .fr-dot::before {
   content: "";
   display: inline-block;

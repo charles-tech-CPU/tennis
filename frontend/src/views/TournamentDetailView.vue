@@ -42,10 +42,7 @@
         <option v-for="c in categories" :key="c" :value="c">{{ categoryLabel(c) }}</option>
       </select>
       <input v-model.number="editForm.weekNumber" aria-label="Semaine ATP" type="number" placeholder="Semaine ATP" />
-      <select v-model="editForm.country" aria-label="Pays">
-        <option value="">Pays non renseigné</option>
-        <option v-for="c in countryNames" :key="c" :value="c">{{ c }}</option>
-      </select>
+      <CountrySelect v-model="editForm.country" aria-label="Pays" />
       <select v-model="editForm.surface" aria-label="Surface">
         <option value="">Surface non renseignée</option>
         <option v-for="s in surfaces" :key="s" :value="s">{{ SURFACE_LABELS[s] }}</option>
@@ -156,10 +153,7 @@
           <template v-else>
             <input v-model="newPlayerForm.lastName" aria-label="Nom" placeholder="Nom" required />
             <input v-model="newPlayerForm.firstName" aria-label="Prénom" placeholder="Prénom" required />
-            <select v-model="newPlayerForm.nationality" aria-label="Nationalité" required>
-              <option disabled value="">Pays</option>
-              <option v-for="c in countryNames" :key="c" :value="c">{{ c }}</option>
-            </select>
+            <CountrySelect v-model="newPlayerForm.nationality" aria-label="Nationalité" placeholder="Pays" required />
             <button type="button" class="secondary" @click="entryForm.newPlayer = false">Annuler</button>
           </template>
         </template>
@@ -216,11 +210,11 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import api, { errorMessage } from '../services/api'
 import LoadState from '../components/LoadState.vue'
+import CountrySelect from '../components/CountrySelect.vue'
 import BracketView from '../components/BracketView.vue'
 import RoundRobinView from '../components/RoundRobinView.vue'
-import { categoryLabel, categoryTagClass, mandatorySlotLabel, formatMatchScore, countryFlagIso, COUNTRY_NAMES, SURFACES, SURFACE_LABELS, surfaceLabel } from '../labels'
+import { categoryLabel, categoryTagClass, mandatorySlotLabel, formatMatchScore, countryFlagIso, SURFACES, SURFACE_LABELS, surfaceLabel } from '../labels'
 
-const countryNames = COUNTRY_NAMES
 const surfaces = SURFACES
 
 const props = defineProps({ id: { type: [String, Number], required: true } })

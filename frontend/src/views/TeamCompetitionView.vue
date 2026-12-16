@@ -157,16 +157,10 @@
       <h3>{{ tieForm.id ? 'Modifier la rencontre' : `Nouvelle rencontre · ${phase.label}` }}</h3>
       <div class="team-form-grid">
         <label class="stacked">Équipe 1 (à gauche, scores de son point de vue)
-          <select v-model="tieForm.team1">
-            <option value="">{{ tieForm.id ? 'À déterminer' : 'Choisir un pays' }}</option>
-            <option v-for="c in COUNTRY_NAMES" :key="c" :value="c">{{ c }}</option>
-          </select>
+          <CountrySelect v-model="tieForm.team1" aria-label="Équipe 1" :placeholder="tieForm.id ? 'À déterminer' : 'Choisir un pays'" />
         </label>
         <label class="stacked">Équipe 2
-          <select v-model="tieForm.team2">
-            <option value="">{{ tieForm.id ? 'À déterminer' : 'Choisir un pays' }}</option>
-            <option v-for="c in COUNTRY_NAMES" :key="c" :value="c">{{ c }}</option>
-          </select>
+          <CountrySelect v-model="tieForm.team2" aria-label="Équipe 2" :placeholder="tieForm.id ? 'À déterminer' : 'Choisir un pays'" />
         </label>
         <label v-if="tieForm.stage === 'GROUP'" class="stacked">Poule
           <select v-model="tieForm.groupName">
@@ -204,15 +198,9 @@
       <p class="field-hint">Dans l'ordre du tableau : les vainqueurs des quarts 1 et 2 se retrouvent en demi-finale 1, ceux des quarts 3 et 4 en demi-finale 2.</p>
       <div v-for="(q, i) in bracketForm.quarters" :key="i" class="quarter-row">
         <span class="quarter-label">QF{{ i + 1 }}</span>
-        <select v-model="q.team1" aria-label="Équipe 1">
-          <option value="">Pays</option>
-          <option v-for="c in COUNTRY_NAMES" :key="c" :value="c">{{ c }}</option>
-        </select>
+        <CountrySelect v-model="q.team1" aria-label="Équipe 1" placeholder="Pays" />
         <span>vs</span>
-        <select v-model="q.team2" aria-label="Équipe 2">
-          <option value="">Pays</option>
-          <option v-for="c in COUNTRY_NAMES" :key="c" :value="c">{{ c }}</option>
-        </select>
+        <CountrySelect v-model="q.team2" aria-label="Équipe 2" placeholder="Pays" />
         <input v-model="q.dates" aria-label="Date" placeholder="Date (facultatif)" />
       </div>
       <div class="team-form-grid">
@@ -244,9 +232,10 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import api, { errorMessage } from '../services/api'
-import { countryFlagIso, COUNTRY_NAMES } from '../labels'
+import { countryFlagIso } from '../labels'
 import TieCard from '../components/TieCard.vue'
 import LoadState from '../components/LoadState.vue'
+import CountrySelect from '../components/CountrySelect.vue'
 
 const props = defineProps({ competition: { type: String, required: true } })
 

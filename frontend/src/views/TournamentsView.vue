@@ -89,10 +89,7 @@
       </select>
       <input v-model.number="form.season" aria-label="Saison" type="number" placeholder="Saison" required />
       <input v-model.number="form.weekNumber" aria-label="Semaine ATP" type="number" placeholder="Semaine ATP" />
-      <select v-model="form.country" aria-label="Pays">
-        <option value="">Pays non renseigné</option>
-        <option v-for="c in countryNames" :key="c" :value="c">{{ c }}</option>
-      </select>
+      <CountrySelect v-model="form.country" aria-label="Pays" />
       <select v-model="form.surface" aria-label="Surface">
         <option value="">Surface non renseignée</option>
         <option v-for="s in surfaces" :key="s" :value="s">{{ SURFACE_LABELS[s] }}</option>
@@ -125,9 +122,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import api, { errorMessage } from '../services/api'
 import LoadState from '../components/LoadState.vue'
-import { categoryLabel, categoryTagClass, mandatorySlotLabel, countryFlagIso, COUNTRY_NAMES, hslColor, SURFACES, SURFACE_LABELS, surfaceTagClass } from '../labels'
+import { categoryLabel, categoryTagClass, mandatorySlotLabel, countryFlagIso, hslColor, SURFACES, SURFACE_LABELS, surfaceTagClass } from '../labels'
+import CountrySelect from '../components/CountrySelect.vue'
 
-const countryNames = COUNTRY_NAMES
 const surfaces = SURFACES
 
 const tournaments = ref([])

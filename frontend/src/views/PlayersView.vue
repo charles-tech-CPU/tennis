@@ -36,7 +36,7 @@
           <template v-if="editingId === p.id">
             <td><input v-model="editForm.lastName" aria-label="Nom" required /></td>
             <td><input v-model="editForm.firstName" aria-label="Prénom" /></td>
-            <td><input v-model="editForm.nationality" aria-label="Nationalité" /></td>
+            <td><CountrySelect v-model="editForm.nationality" aria-label="Nationalité" placeholder="Nationalité non renseignée" /></td>
             <td class="actions-cell">
               <button type="button" @click="saveEdit(p.id)">Enregistrer</button>
               <button type="button" class="secondary" @click="cancelEdit">Annuler</button>
@@ -68,7 +68,7 @@
   <form class="card inline" @submit.prevent="submit">
     <input v-model="form.lastName" aria-label="Nom" placeholder="Nom" required />
     <input v-model="form.firstName" aria-label="Prénom" placeholder="Prénom" />
-    <input v-model="form.nationality" aria-label="Nationalité" placeholder="Nationalité" />
+    <CountrySelect v-model="form.nationality" aria-label="Nationalité" placeholder="Nationalité" />
     <button type="submit">Ajouter</button>
   </form>
   <p v-if="formError" class="form-error">{{ formError }}</p>
@@ -80,6 +80,7 @@ import api, { errorMessage } from '../services/api'
 import { countryFlagIso } from '../labels'
 import FavoriteStar from '../components/FavoriteStar.vue'
 import LoadState from '../components/LoadState.vue'
+import CountrySelect from '../components/CountrySelect.vue'
 
 const players = ref([])
 const loading = ref(false)
@@ -121,7 +122,7 @@ async function load() {
 async function submit() {
   formError.value = ''
   try {
-    await api.createPlayer({ ...form })
+    await api.createPlayer({ ...form, nationality: form.nationality || null })
   } catch (e) {
     formError.value = errorMessage(e, "Erreur lors de l'ajout du joueur.")
     return
@@ -147,7 +148,7 @@ function cancelEdit() {
 async function saveEdit(id) {
   editError.value = ''
   try {
-    await api.updatePlayer(id, { ...editForm })
+    await api.updatePlayer(id, { ...editForm, nationality: editForm.nationality || null })
   } catch (e) {
     editError.value = errorMessage(e, 'Erreur lors de la modification du joueur.')
     return
